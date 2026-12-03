@@ -21,7 +21,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup Rust
-        uses: leynos/shared-actions/.github/actions/setup-rust@2ddf19b3fd52c0f1089db0d57b015f859b80ab67
+        uses: leynos/shared-actions/.github/actions/setup-rust@c490ea8e2f9ff04a0b9f6c13b4e7c09e083c74ca
         with:
           install-mold: 'true'
           expect-cache: any
