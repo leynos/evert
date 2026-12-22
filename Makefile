@@ -45,7 +45,7 @@ PYTHON_BASELINE ?= 3.14
 # and CI run the same release: rule sets differ between releases, and an
 # unpinned install fails the gate without any code change. Bump deliberately
 # and fix new findings in the same commit.
-RUFF_VERSION ?= 0.16.4
+RUFF_VERSION ?= 0.17.8
 RUFF = $(UV_ENV) $(UV) tool run --managed-python \
 	--python $(PYTHON_BASELINE) \
 	--from ruff==$(RUFF_VERSION) ruff
