@@ -88,7 +88,7 @@ with the df12 plugin, ambrleaks, and ty; the typecheck gateway runs ty over
 that inventory. After Interrogate and the Rust lint targets, the Python tools
 run in this order:
 
-- Ruff (`ruff check`), pinned by `RUFF_VERSION` (0.16.4).
+- Ruff (`ruff check`), pinned by `RUFF_VERSION` (0.17.8).
 - Pylint 4.0.9 and the df12 house lints in one Pylint invocation on a managed
   CPython 3.14 interpreter. The plugin from `leynos/df12-python-lints` is
   pinned by the commit in `DF12_PYTHON_LINTS_REF` (release `v0.3.0`). `uv`
