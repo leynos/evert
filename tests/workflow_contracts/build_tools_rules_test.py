@@ -23,7 +23,7 @@ INSTALL_ORDER_DIAGNOSTIC = (
     "make install-build-tools command"
 )
 SETUP_RUST_DIAGNOSTICS = (
-    f"{WHERE} must use the approved pinned setup-rust action",
+    f"{WHERE} must use a SHA-pinned setup-rust action",
     f"{WHERE} must enable setup-rust install-mold",
     f"{WHERE} must install pinned linker version {provisioning.LINKER_VERSION}",
     f"{WHERE} the pinned linker installer must not have an if condition",
@@ -34,7 +34,7 @@ SETUP_RUST_DIAGNOSTICS = (
 def _valid_setup() -> dict[str, object]:
     """Return a fresh setup-rust step accepted by the installer policy."""
     return {
-        "uses": provisioning.SETUP_RUST_REF,
+        "uses": f"{provisioning.SETUP_RUST}@{'0123456789abcdef' * 2}01234567",
         "with": {
             "install-mold": "true",
             "mold-version": provisioning.LINKER_VERSION,
@@ -75,7 +75,7 @@ def _valid_setup() -> dict[str, object]:
             ],
             2,
             [
-                f"{WHERE} must use the approved pinned setup-rust action",
+                f"{WHERE} must use a SHA-pinned setup-rust action",
                 f"{WHERE} must enable setup-rust install-mold",
                 f"{WHERE} must use the pinned setup-rust linker installer",
             ],

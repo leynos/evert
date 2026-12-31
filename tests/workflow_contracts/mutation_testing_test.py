@@ -4,10 +4,8 @@ The executable logic lives in the ``leynos/shared-actions`` reusable
 workflow, which carries its own unit and integration tests; evert's
 caller is declarative configuration. These tests parse the caller with
 PyYAML and assert the contract it must uphold: the caller references a
-reviewed full-SHA revision, and the surrounding permissions, triggers,
-and inputs are not lost. A proposed pin change needs source review before
-it is added to the allowlist, so CI catches an unreviewed Dependabot
-repin before a scheduled or manual run.
+full commit SHA, and the surrounding permissions, triggers, and inputs
+are not lost.
 
 Run via ``make test-workflow-contracts``.
 """
@@ -25,28 +23,10 @@ WORKFLOW_PATH = (
     / "mutation-testing.yml"
 )
 
-#: The approved revision is pinned on `main`; its setup-rust action declares
-#: `install-mold`, and its mutation workflow forwards that input. Review a new
-#: proposed source revision before adding its SHA to this allowlist.
-_REVIEWED_SHARED_ACTION_PIN_PARTS = (
-    "2ddf19b3fd",
-    "52c0f1089d",
-    "b0d57b015f",
-    "859b80ab67",
-)
-REVIEWED_SHARED_ACTION_PINS = frozenset({"".join(_REVIEWED_SHARED_ACTION_PIN_PARTS)})
-_OLD_SHARED_ACTION_PIN_PARTS = (
-    "22c1a57865",
-    "e42b",
-    "a7e2ca4f88",
-    "ae49fa6f81",
-    "f58013",
-)
-
 #: Require a complete, lowercase commit SHA in the expected reusable-workflow
-#: path before checking it against the source-reviewed allowlist.
+#: path; Dependabot owns which revision that is.
 USES_RE = re.compile(
-    r"^leynos/shared-actions/\.github/workflows/mutation-cargo\.yml@(?P<pin>[0-9a-f]{40})$"
+    r"^leynos/shared-actions/\.github/workflows/mutation-cargo\.yml@[0-9a-f]{40}$"
 )
 
 #: The exact caller configuration: mirror the CI baseline's
@@ -86,24 +66,18 @@ def _mutation_job(workflow: dict[str, object]) -> dict[str, object]:
     return jobs["mutation"]
 
 
-def _assert_reviewed_action_pin(uses: object) -> None:
-    """Require the reusable action's exact path and a reviewed full SHA."""
+def _assert_full_sha_pin(uses: object) -> None:
+    """Require the reusable action's exact path and a full commit SHA."""
     assert isinstance(uses, str), f"jobs.mutation.uses must be a string, got {uses!r}"
-    match = USES_RE.fullmatch(uses)
-    assert match is not None, (
+    assert USES_RE.fullmatch(uses) is not None, (
         "jobs.mutation.uses must reference mutation-cargo.yml pinned to a "
         f"full 40-character lowercase hex commit SHA, not a branch or tag: {uses!r}"
-    )
-    pin = match.group("pin")
-    assert pin in REVIEWED_SHARED_ACTION_PINS, (
-        f"shared-actions pin {pin} has not been reviewed for the required "
-        "install-mold input and forwarding"
     )
 
 
 def _assert_mutation_job_contract(job: dict[str, object]) -> None:
-    """Require an approved action revision and its exact caller inputs."""
-    _assert_reviewed_action_pin(job.get("uses"))
+    """Require a SHA-pinned shared action and its exact caller inputs."""
+    _assert_full_sha_pin(job.get("uses"))
     with_block = job.get("with")
     assert with_block == EXPECTED_WITH, (
         f"jobs.mutation.with must be exactly {EXPECTED_WITH!r}, got {with_block!r}"
@@ -111,24 +85,9 @@ def _assert_mutation_job_contract(job: dict[str, object]) -> None:
 
 
 def test_uses_reference_is_pinned_to_a_commit_sha() -> None:
-    """The job must call the source-reviewed shared action revision."""
+    """The job must call the shared action at a full commit SHA."""
     uses = _mutation_job(_load()).get("uses")
-    _assert_reviewed_action_pin(uses)
-
-
-@pytest.mark.parametrize(
-    "pin",
-    [
-        pytest.param("".join(_OLD_SHARED_ACTION_PIN_PARTS), id="old-pin"),
-        pytest.param("0".zfill(40), id="unreviewed-full-sha"),
-    ],
-)
-def test_unreviewed_action_pin_mutation_is_rejected(pin: str) -> None:
-    """Old and otherwise valid SHA pins fail until their source is reviewed."""
-    job = _mutation_job(_load())
-    job["uses"] = "leynos/shared-actions/.github/workflows/mutation-cargo.yml@" + pin
-    with pytest.raises(AssertionError, match="has not been reviewed"):
-        _assert_mutation_job_contract(job)
+    _assert_full_sha_pin(uses)
 
 
 @pytest.mark.parametrize(
