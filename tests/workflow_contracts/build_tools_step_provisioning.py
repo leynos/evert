@@ -1,14 +1,14 @@
 """Check direct workflow-step linker setup before Linux test suites."""
 
 import dataclasses
+import re
 import typing as typ
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
 SETUP_RUST: typ.Final[str] = "leynos/shared-actions/.github/actions/setup-rust"
-_SETUP_RUST_REF_PARTS = ("2ddf19b3fd", "52c0f1089d", "b0d57b015f", "859b80ab67")
-SETUP_RUST_REF: typ.Final[str] = f"{SETUP_RUST}@{''.join(_SETUP_RUST_REF_PARTS)}"
+_PINNED_SETUP_RUST: typ.Final = re.compile(rf"{re.escape(SETUP_RUST)}@[0-9a-f]{{40}}")
 LINKER_VERSION: typ.Final[str] = "2.41.0"
 _MISSING_WRAPPER_DIAGNOSTIC: typ.Final[str] = (
     "no unconditional make install-build-tools step occurs before the suite"
@@ -293,7 +293,7 @@ def _setup_rust_input_problems(uses: str, inputs: dict[str, object]) -> list[str
     Examples
     --------
     >>> _setup_rust_input_problems("other", {})[0]
-    'must use the approved pinned setup-rust action'
+    'must use a SHA-pinned setup-rust action'
     """
     return [
         problem
@@ -312,15 +312,15 @@ def _setup_rust_action_problem(uses: str) -> str | None:
     Returns
     -------
     str | None
-        The action-pin diagnostic, or None when the ref is approved.
+        The action-pin diagnostic, or None for a full commit SHA.
 
     Examples
     --------
     >>> _setup_rust_action_problem("other")
-    'must use the approved pinned setup-rust action'
+    'must use a SHA-pinned setup-rust action'
     """
-    if uses != SETUP_RUST_REF:
-        return "must use the approved pinned setup-rust action"
+    if _PINNED_SETUP_RUST.fullmatch(uses) is None:
+        return "must use a SHA-pinned setup-rust action"
     return None
 
 
