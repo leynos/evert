@@ -15,6 +15,9 @@ accepted = []
 # spelling. The shell diagnostic pattern includes source-level backslashes.
 # Ordinary prose and unrelated identifiers remain checked.
 ignore = [
+  # The vendored uv_gate.py names uv's colour variables; the file is
+  # byte-for-byte canonical, so exempt those two names.
+  '\b(NO|FORCE)_COLOR\b',
   '(?m)^LINKER_NAME = "mold"$',
   "CARGO_TERM_COLOR",
   "fuse-ld=mold",

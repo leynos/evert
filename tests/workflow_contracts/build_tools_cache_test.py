@@ -136,6 +136,9 @@ def _cache_environment(
         "PATH": os.pathsep.join((str(prefix / "bin"), str(fake_bin), inherited_path)),
     })
     environment.pop("BUILD_TOOLS_PREFIX", None)
+    # `uv tool run` sets UV, and the Makefile puts that uv's directory first on
+    # PATH, which would shadow the fake linker with a real one.
+    environment.pop("UV", None)
     (tmp_path / "home").mkdir()
     return environment, prefix, curl_log, version
 
@@ -206,6 +209,9 @@ def test_make_requires_setup_rust_linker_on_path(tmp_path: Path) -> None:
         "PATH": os.pathsep.join((str(fake_bin), os.environ.get("PATH", DEFAULT_PATH))),
     })
     environment.pop("BUILD_TOOLS_PREFIX", None)
+    # `uv tool run` sets UV, and the Makefile puts that uv's directory first on
+    # PATH, which would shadow the fake linker with a real one.
+    environment.pop("UV", None)
 
     result = _run(
         ["make", "--no-print-directory", "--dry-run", "install-build-tools"],

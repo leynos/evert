@@ -33,8 +33,16 @@ MDTABLEFIX ?= mdtablefix
 MDTABLEFIX_SELECT = --git --include-untracked
 MDTABLEFIX_RULES = --wrap --renumber --breaks --ellipsis --fences
 NIXIE ?= nixie
+# Every uv call goes through the vendored helper, which cleans the environment,
+# uses the global uv cache, runs offline first and goes online at most once. See
+# https://github.com/leynos/shared-actions/tree/main/uv_gate for the contract.
+# Called directly: typos-config-builder at a release tag, which the spelling
+# baseline requires.
+UV_GATE ?= python3 scripts/uv_gate.py
 UV ?= uv
-UV_ENV = UV_CACHE_DIR=.uv-cache UV_TOOL_DIR=.uv-tools
+# The helper finds uv on PATH, so a caller's UV=/path/to/uv is honoured by putting
+# that uv's directory first on PATH for every recipe.
+export PATH := $(if $(findstring /,$(UV)),$(patsubst %/,%,$(dir $(UV))):)$(PATH)
 
 # The CPython baseline for repository scripts, modules, tests, and Python
 # tools. Bump it with `target-version` and `py-version` in pyproject.toml;
@@ -46,9 +54,7 @@ PYTHON_BASELINE ?= 3.14
 # unpinned install fails the gate without any code change. Bump deliberately
 # and fix new findings in the same commit.
 RUFF_VERSION ?= 0.17.8
-RUFF = $(UV_ENV) $(UV) tool run --managed-python \
-	--python $(PYTHON_BASELINE) \
-	--from ruff==$(RUFF_VERSION) ruff
+RUFF = $(UV_GATE) tool --managed-python --python $(PYTHON_BASELINE) --from ruff==$(RUFF_VERSION) -- ruff
 PYLINT_VERSION ?= 4.0.9
 # Pylint's default messages remain enabled. The same invocation loads the
 # df12 plugin and enables every message published by the pinned release.
@@ -67,21 +73,19 @@ DF12_PYTHON_LINTS_REF ?= 4cf41736cce2f7ba2778882a5c629c044568a0e5
 DF12_PYTHON_LINTS = git+https://github.com/leynos/df12-python-lints.git@$(DF12_PYTHON_LINTS_REF)
 # Keep this list aligned with every message in the pinned v0.3.0 plugin.
 DF12_PYLINT_MESSAGES = R9101,C9102,R9103,R9104,C9105,C9106,C9107,R9108,R9109,R9110,R9111,R9112,C9112
-PYLINT = $(UV_ENV) $(UV) tool run --managed-python --python $(PYTHON_BASELINE) \
+PYLINT = $(UV_GATE) tool --managed-python --python $(PYTHON_BASELINE) \
 	--from 'pylint==$(PYLINT_VERSION)' --with '$(DF12_PYTHON_LINTS)' \
-	$(PYTHON_DEPENDENCIES) pylint --load-plugins=df12_python_lints \
+	$(PYTHON_DEPENDENCIES) -- pylint --load-plugins=df12_python_lints \
 	--enable=$(DF12_PYLINT_MESSAGES)
-AMBRLEAKS = $(UV_ENV) $(UV) tool run --managed-python --python $(PYTHON_BASELINE) \
-	--from '$(DF12_PYTHON_LINTS)' ambrleaks
+AMBRLEAKS = $(UV_GATE) tool --managed-python --python $(PYTHON_BASELINE) --from '$(DF12_PYTHON_LINTS)' -- ambrleaks
 # Interrogate is a documentation-coverage gate only; the repository is not a
 # Python distribution and needs no project metadata.
 INTERROGATE_VERSION ?= 1.7.0
 # Add every tracked Python source directory here; the workflow contract checks
 # that no owned Python source sits outside this coverage boundary.
-INTERROGATE_TARGETS ?= tests
+INTERROGATE_TARGETS ?= tests scripts
 INTERROGATE_FLAGS ?= -vv --fail-under 100
-INTERROGATE = $(UV_ENV) $(UV) tool run --managed-python --python $(PYTHON_BASELINE) \
-	--from 'interrogate==$(INTERROGATE_VERSION)' interrogate
+INTERROGATE = $(UV_GATE) tool --managed-python --python $(PYTHON_BASELINE) --from 'interrogate==$(INTERROGATE_VERSION)' -- interrogate
 # Pin ty so `make` and CI invoke the same typechecker release. ty is pre-1.0
 # and its diagnostics shift between releases, so an unpinned install can fail
 # the gate without any code change. Bump deliberately and fix the new
@@ -104,8 +108,10 @@ PYTHON_PRUNED_DIRECTORIES = \
 	-name target -prune -o -name vendor -prune -o -name node_modules -prune -o \
 	-name __pycache__ -prune -o -name .pytest_cache -prune -o \
 	-name .mypy_cache -prune -o -name .ruff_cache -prune -o
-PYTHON_SOURCES = $(strip $(shell find $(PYTHON_EXISTING_SOURCE_ROOTS) \
-	$(PYTHON_PRUNED_DIRECTORIES) -type f -name '*.py' -print | sort))
+# The vendored helper is linted and tested where it lives, and must stay byte
+# for byte, so the gates here leave it alone.
+PYTHON_SOURCES = $(strip $(filter-out scripts/uv_gate.py,$(shell find $(PYTHON_EXISTING_SOURCE_ROOTS) \
+	$(PYTHON_PRUNED_DIRECTORIES) -type f -name '*.py' -print | sort)))
 # Workflow contract tests import sibling modules as top-level modules, while ty
 # otherwise follows package imports only. Add every existing source root.
 PYTHON_IMPORT_ROOTS = $(addprefix --extra-search-path ,$(wildcard $(PYTHON_SOURCE_ROOTS)))
@@ -113,15 +119,12 @@ PYTHON_IMPORT_ROOTS = $(addprefix --extra-search-path ,$(wildcard $(PYTHON_SOURC
 # CV-005 CodeScene contracts run from the shared-actions commit pinned here.
 # `.github/cv005.toml` carries this repository's selection parameters.
 CV005_CONTRACTS_REF ?= 88977798a5c3bae1549afb99642529488c665276
-CV005_CONTRACTS = $(UV_ENV) $(UV) tool run --managed-python \
-	--python $(PYTHON_BASELINE) \
-	--from 'git+https://github.com/leynos/shared-actions@$(CV005_CONTRACTS_REF)\#subdirectory=packages/cv005-contracts' \
-	cv005-contracts
+CV005_CONTRACTS = $(UV_GATE) tool --managed-python --python $(PYTHON_BASELINE) --from 'git+https://github.com/leynos/shared-actions@$(CV005_CONTRACTS_REF)\#subdirectory=packages/cv005-contracts' -- cv005-contracts
 
 # Pinned by release tag: the concordat `spelling-config-baseline` rule requires
 # the builder at a release tag (here v0.1.4), not a commit.
 TYPOS_CONFIG_BUILDER_VERSION ?= v0.1.4
-TYPOS_CONFIG_BUILDER = $(UV_ENV) $(UV) tool run --managed-python \
+TYPOS_CONFIG_BUILDER = $(UV) tool run --managed-python \
 	--python $(PYTHON_BASELINE) --from \
 	"git+https://github.com/leynos/typos-config-builder.git@$(TYPOS_CONFIG_BUILDER_VERSION)" \
 	typos-config-builder
@@ -217,8 +220,8 @@ test: check-build-tools ## Run tests with warnings treated as errors
 
 test-workflow-contracts: ## Validate the shared and local workflow contracts
 	$(CV005_CONTRACTS) check --repository .
-	$(UV_ENV) $(UV) run --no-project --managed-python --python $(PYTHON_BASELINE) \
-		$(PYTHON_DEPENDENCIES) pytest tests/workflow_contracts -q
+	$(UV_GATE) tool --managed-python --python $(PYTHON_BASELINE) \
+		--from 'pytest==$(PYTEST_VERSION)' $(PYTHON_DEPENDENCIES) -- pytest tests/workflow_contracts -q
 
 target/debug/$(TARGET): | check-build-tools ## Build the development binary
 	$(BASE_GATE_RUSTFLAGS) $(CARGO) build $(BUILD_JOBS) --bin $(TARGET)
@@ -285,10 +288,7 @@ typecheck-python: ## Typecheck the Python sources with ty
 	@if [ -z "$(PYTHON_SOURCES)" ]; then \
 		echo "typecheck-python: no Python sources under $(PYTHON_SOURCE_ROOTS)"; \
 	else \
-		$(UV_ENV) $(UV) tool run --managed-python --python $(PYTHON_BASELINE) \
-			--from ty==$(TY_VERSION) $(TY_DEPENDENCIES) \
-			ty check --python-version $(PYTHON_BASELINE) \
-			$(PYTHON_IMPORT_ROOTS) $(PYTHON_SOURCES); \
+		$(UV_GATE) tool --managed-python --python $(PYTHON_BASELINE) --from ty==$(TY_VERSION) $(TY_DEPENDENCIES) -- ty check --python-version $(PYTHON_BASELINE) $(PYTHON_IMPORT_ROOTS) $(PYTHON_SOURCES); \
 	fi
 
 fmt: ## Format Rust and Markdown sources

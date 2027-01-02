@@ -111,8 +111,8 @@ change its Makefile variable and fix the new findings in the same commit.
 dependency group consumed by the coverage action's `uv sync`. It has no
 `[project]` or `[build-system]` table, so no Python distribution can be built
 or published from it. The group includes PyYAML because workflow-contract tests
-import it during coverage. Makefile tests install PyYAML separately through
-their explicit `uv tool run --with` options. The file mirrors the Ruff and
+import it during coverage. Makefile tests install PyYAML separately through the
+`--with` options of the helper's `tool` verb. The file mirrors the Ruff and
 Pylint configuration of `leynos/netsuke`, which itself mirrors
 `leynos/episodic`; only path-shaped settings are local.
 
@@ -179,10 +179,10 @@ output cannot reach the output they compare. CI runs `make typecheck` in a
 
 ty is pinned exactly by `TY_VERSION` (0.0.74) in the `Makefile`. It is pre-1.0
 and its diagnostics shift between releases, so to bump it, change `TY_VERSION`
-and fix any new diagnostics in the same commit. It runs through `uv tool run`
-on CPython 3.14 (`PYTHON_BASELINE`), with `--python-version` set to the same
-baseline. `TY_DEPENDENCIES` installs the packages the sources import (pytest
-9.0.2 and PyYAML) into the tool environment so ty can resolve them.
+and fix any new diagnostics in the same commit. It runs through the helper's
+`tool` verb on CPython 3.14 (`PYTHON_BASELINE`), with `--python-version` set to
+the same baseline. `TY_DEPENDENCIES` installs the packages the sources import
+(pytest 9.0.2 and PyYAML) into the tool environment so ty can resolve them.
 
 The check covers `PYTHON_SOURCES`, built from the same `PYTHON_SOURCE_ROOTS` as
 the linters, so a Python file cannot be linted yet left untyped. The modules in
@@ -607,3 +607,20 @@ change what the lint reports). CI installs the same pinned versions with the
 `install-yaml-lint` action of `leynos/shared-actions` before it runs
 `make lint`. The `YAMLLINT` and `ACTIONLINT` variables name the commands when
 they are not on `PATH`.
+
+## Running uv through the helper
+
+Every `uv` call in the Makefile goes through `scripts/uv_gate.py`, a copy of
+the helper in
+[shared-actions](https://github.com/leynos/shared-actions/tree/main/uv_gate),
+with one exception, which does not use the helper: the spelling baseline
+requires typos-config-builder at a release tag to be called directly. The
+helper cleans the environment, uses the global uv cache, runs offline first,
+and goes online at most once, only when uv proves a cache entry, a managed
+Python or a Git source is missing. The copy is vendored byte for byte and is
+never edited in place: the concordat `uv-gate-baseline` rule audits its digest,
+so the repository's file-length and scripting-stack conventions do not apply to
+it, and Ruff excludes it. A caller's `UV=/path/to/uv` is honoured by putting
+that uv's directory on `PATH`, so the executable must be named `uv`. A
+Git-sourced tool that is not cached yet needs uv 0.11.28 or newer; with an
+older uv, running the tool once with `uvx` warms the cache.
