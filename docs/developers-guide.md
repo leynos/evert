@@ -111,8 +111,8 @@ change its Makefile variable and fix the new findings in the same commit.
 dependency group consumed by the coverage action's `uv sync`. It has no
 `[project]` or `[build-system]` table, so no Python distribution can be built
 or published from it. The group includes PyYAML because workflow-contract tests
-import it during coverage. Makefile tests install PyYAML separately through
-their explicit `uv tool run --with` options. The file mirrors the Ruff and
+import it during coverage. Makefile tests install PyYAML separately through the
+`--with` options of the helper's `tool` verb. The file mirrors the Ruff and
 Pylint configuration of `leynos/netsuke`, which itself mirrors
 `leynos/episodic`; only path-shaped settings are local.
 
@@ -179,10 +179,10 @@ output cannot reach the output they compare. CI runs `make typecheck` in a
 
 ty is pinned exactly by `TY_VERSION` (0.0.74) in the `Makefile`. It is pre-1.0
 and its diagnostics shift between releases, so to bump it, change `TY_VERSION`
-and fix any new diagnostics in the same commit. It runs through `uv tool run`
-on CPython 3.14 (`PYTHON_BASELINE`), with `--python-version` set to the same
-baseline. `TY_DEPENDENCIES` installs the packages the sources import (pytest
-9.0.2 and PyYAML) into the tool environment so ty can resolve them.
+and fix any new diagnostics in the same commit. It runs through the helper's
+`tool` verb on CPython 3.14 (`PYTHON_BASELINE`), with `--python-version` set to
+the same baseline. `TY_DEPENDENCIES` installs the packages the sources import
+(pytest 9.0.2 and PyYAML) into the tool environment so ty can resolve them.
 
 The check covers `PYTHON_SOURCES`, built from the same `PYTHON_SOURCE_ROOTS` as
 the linters, so a Python file cannot be linted yet left untyped. The modules in
